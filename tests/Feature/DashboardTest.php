@@ -1,16 +1,34 @@
 <?php
 
 use App\Models\User;
+use Inertia\Testing\AssertableInertia as Assert;
 
 test('guests are redirected to the login page', function () {
-    $response = $this->get(route('dashboard'));
-    $response->assertRedirect(route('login'));
+    $this->get(route('dashboard'))->assertRedirect(route('login'));
 });
 
-test('authenticated users can visit the dashboard', function () {
-    $user = User::factory()->create();
+test('admins can visit data normalization', function () {
+    $user = User::factory()->create(['role' => 'admin']);
+
+    $this->actingAs($user)->get(route('dashboard'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->component('DataNormalization'));
+});
+
+test('ordinary users cannot visit data normalization', function () {
+    $user = User::factory()->create(['role' => 'user']);
+
+    $this->actingAs($user)->get(route('dashboard'))->assertForbidden();
+});
+
+test('old business endpoints are removed', function () {
+    $user = User::factory()->create(['role' => 'admin']);
     $this->actingAs($user);
 
-    $response = $this->get(route('dashboard'));
-    $response->assertOk();
+    foreach (['/orders', '/products', '/categories', '/inventory', '/reports', '/dat-mon'] as $path) {
+        $this->get($path)->assertNotFound();
+    }
+
+    $this->post('/api/mb/payment')->assertNotFound();
+    $this->post('/send-telegram')->assertNotFound();
 });

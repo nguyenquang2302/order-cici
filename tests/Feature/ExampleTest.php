@@ -1,7 +1,5 @@
 <?php
 
-test('returns a successful response', function () {
-    $response = $this->get(route('home'));
-
-    $response->assertOk();
+test('home redirects to data normalization', function () {
+    $this->get(route('home'))->assertRedirect('/dashboard');
 });

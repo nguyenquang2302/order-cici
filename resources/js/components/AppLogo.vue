@@ -11,7 +11,7 @@ import { Gamepad2 } from '@lucide/vue';
         </div>
 
         <div class="flex flex-col leading-tight">
-            <span class="text-base font-black tracking-wider text-white">
+            <span class="text-base font-black tracking-wider text-foreground">
                 CiCi <span class="text-red-500">Gaming</span>
             </span>
             <span class="text-[10px] font-semibold tracking-[0.2em] text-zinc-500">

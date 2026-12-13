@@ -34,18 +34,6 @@ return [
             'channel' => env('SLACK_BOT_USER_DEFAULT_CHANNEL'),
         ],
     ],
-    'telegram' => [
-        'bot_token' => env('TELEGRAM_BOT_TOKEN'),
-        'chat_id' => env('TELEGRAM_CHAT_ID'),
-    ],
 
-    
-    'mb' => [
-        'payment_secret' => env('MB_PAYMENT_SECRET'),
-
-        'bank_bin' => env('MB_BANK_BIN'),
-        'account_number' => env('MB_ACCOUNT_NUMBER'),
-        'account_name' => env('MB_ACCOUNT_NAME'),
-    ],
 
 ];
