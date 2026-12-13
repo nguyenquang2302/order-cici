@@ -2,8 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\MemberSession;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use RuntimeException;
 use Throwable;
@@ -12,7 +12,7 @@ class SessionFixtureController extends Controller
 {
     public function __invoke(): JsonResponse
     {
-        $db = DB::connection();
+        $db = (new MemberSession)->getConnection();
 
         if (! app()->environment('local', 'testing') || $db->getDriverName() !== 'mysql' || $db->getDatabaseName() !== 'cici_order') {
             return response()->json(['message' => 'Chỉ chạy trên MySQL cici_order với APP_ENV=local hoặc testing.'], 422);
@@ -34,9 +34,9 @@ class SessionFixtureController extends Controller
                 return response()->json(['message' => 'Cần bảng InnoDB không có trigger.'], 422);
             }
 
-            $result = $db->transaction(function () use ($db, $fixtures) {
+            $result = $db->transaction(function () use ($fixtures) {
                 // Reuse only foreign-key references, not session IDs or history.
-                $refs = $db->table('member_sessions')->select('MachineId', 'MemberId')->whereNull('ActiveSlot')->first();
+                $refs = MemberSession::query()->select('MachineId', 'MemberId')->whereNull('ActiveSlot')->first();
                 if ($refs === null) {
                     throw new RuntimeException('Thiếu khóa ngoại mẫu.');
                 }
@@ -47,7 +47,8 @@ class SessionFixtureController extends Controller
 
                 foreach ($fixtures as [$start, $end, $last, $newStart, $newEnd, $newLast, $seconds]) {
                     $id = (string) Str::uuid();
-                    $db->table('member_sessions')->insert([
+                    $session = new MemberSession;
+                    $session->forceFill([
                         'Id' => $id,
                         'MachineId' => $refs->MachineId,
                         'MemberId' => $refs->MemberId,
@@ -63,8 +64,11 @@ class SessionFixtureController extends Controller
                         'EndReason' => 'qa_fixture',
                         'HistorySegmentsEnabled' => 0,
                     ]);
+                    if (! $session->save()) {
+                        throw new RuntimeException('Không tạo được phiên QA.');
+                    }
 
-                    $read = fn () => $db->table('member_sessions')->where('Id', $id)
+                    $read = fn () => MemberSession::query()->whereKey($id)
                         ->where('EndReason', 'qa_fixture')
                         ->select(['Id', 'StartedAtVn', 'EndedAtVn', 'LastTimedPlayEndVn', 'BilledMinutes', 'ReportedPlayedSeconds', 'TotalBilledVnd'])
                         ->selectRaw('TIMESTAMPDIFF(MICROSECOND, StartedAtVn, EndedAtVn) AS duration_us')
@@ -72,15 +76,12 @@ class SessionFixtureController extends Controller
                         ->first();
 
                     $before = $read();
-                    $changed = $db->table('member_sessions')->where('Id', $id)
-                        ->where('ClientInstanceId', $run)->where('EndReason', 'qa_fixture')
-                        ->update([
-                            'StartedAtVn' => $newStart,
-                            'EndedAtVn' => $newEnd,
-                            'LastTimedPlayEndVn' => $newLast,
-                        ]);
+                    $session->StartedAtVn = $newStart;
+                    $session->EndedAtVn = $newEnd;
+                    $session->LastTimedPlayEndVn = $newLast;
+                    $changed = $session->isDirty() && $session->save();
                     $after = $read();
-                    if ($changed !== 1 || $before === null || $after === null) {
+                    if (! $changed || $before === null || $after === null) {
                         throw new RuntimeException('Không xác minh được dòng QA.');
                     }
                     foreach (['duration_us', 'last_offset_us', 'BilledMinutes', 'ReportedPlayedSeconds', 'TotalBilledVnd'] as $field) {

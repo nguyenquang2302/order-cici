@@ -2,10 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\MemberSession;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
 class SessionAuditController extends Controller
 {
@@ -17,7 +17,7 @@ class SessionAuditController extends Controller
             'page' => ['nullable', 'integer', 'min:1', 'max:100000'],
         ]);
 
-        $connection = DB::connection();
+        $connection = (new MemberSession)->getConnection();
 
         if ($connection->getDriverName() !== 'mysql' || $connection->getDatabaseName() !== 'cici_order') {
             return response()->json(['message' => 'Chức năng đọc dữ liệu yêu cầu MySQL database cici_order.'], 422);
@@ -31,7 +31,7 @@ class SessionAuditController extends Controller
                 OR TIME(LastTimedPlayEndVn) NOT BETWEEN '08:00:00' AND '22:00:00')))";
 
         try {
-            $query = $connection->table('member_sessions')->where(function ($query) {
+            $query = MemberSession::query()->where(function ($query) {
                 $query->whereNull('EndReason')->orWhere('EndReason', '<>', 'qa_fixture');
             });
 

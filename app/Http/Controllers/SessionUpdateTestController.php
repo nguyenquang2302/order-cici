@@ -2,10 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\MemberSession;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
 class SessionUpdateTestController extends Controller
@@ -17,7 +17,7 @@ class SessionUpdateTestController extends Controller
             'to' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:from'],
         ]);
 
-        $db = DB::connection();
+        $db = (new MemberSession)->getConnection();
 
         if ($db->getDriverName() !== 'mysql' || $db->getDatabaseName() !== 'cici_order') {
             return response()->json(['message' => 'Chỉ chạy kiểm thử trên MySQL cici_order.'], 422);
@@ -46,7 +46,7 @@ class SessionUpdateTestController extends Controller
         $db->beginTransaction();
 
         try {
-            $query = $db->table('member_sessions');
+            $query = MemberSession::query();
             if (! empty($filters['from'])) {
                 $query->where('StartedAtVn', '>=', $filters['from'].' 00:00:00');
             }
@@ -82,13 +82,15 @@ class SessionUpdateTestController extends Controller
             // historical timestamps, using an identity update on one closed row.
             $sample = $before->first(fn ($row) => $row->ActiveSlot === null && $row->EndedAtVn !== null);
             if ($sample !== null) {
-                $db->table('member_sessions')->where('Id', $sample->Id)
+                // An unchanged Eloquent model does not issue SQL on save().
+                // Keep this explicit identity UPDATE only for the rollback probe.
+                MemberSession::query()->whereKey($sample->getKey())->toBase()
                     ->update([
                         'StartedAtVn' => $sample->StartedAtVn,
                         'EndedAtVn' => $sample->EndedAtVn,
                         'LastTimedPlayEndVn' => $sample->LastTimedPlayEndVn,
                     ]);
-                $after = $db->table('member_sessions')->where('Id', $sample->Id)
+                $after = MemberSession::query()->whereKey($sample->getKey())
                     ->select(['StartedAtVn', 'EndedAtVn', 'LastTimedPlayEndVn', 'BilledMinutes', 'ReportedPlayedSeconds', 'WalletPlayedSeconds', 'TotalBilledVnd'])
                     ->selectRaw('TIMESTAMPDIFF(MICROSECOND, StartedAtVn, EndedAtVn) AS duration_us')
                     ->first();

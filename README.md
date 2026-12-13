@@ -50,3 +50,11 @@ không ghi nhận doanh thu. Các phiên hiện có không bị cập nhật. Ch
 kiểm thử cici_order, không dùng cho báo cáo hoặc hồ sơ thực tế. Các phiên QA được
 loại khỏi thống kê kiểm tra của trang này. Có thể tìm từng đợt trong HeidiSQL bằng
 câu SELECT hiển thị sau khi chạy.
+
+## Eloquent Model
+Các controller đọc phiên qua App\\Models\\MemberSession. Model ánh xạ bảng sẵn có,
+khóa chính Id kiểu GUID, không tự tăng và không dùng created_at/updated_at.
+Timestamp giữ chuỗi DATETIME(6). Fixture QA sử dụng save() và dirty tracking.
+Kiểm thử rollback giữ UPDATE đồng nhất giá trị bằng Query Builder vì save() trên
+model không thay đổi sẽ không phát SQL UPDATE. Model chỉ lưu các thay đổi QA
+trong môi trường kiểm thử cici_order. Không thêm migration.
