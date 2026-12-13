@@ -54,3 +54,11 @@ test('update test rejects non-target databases', function () {
     $admin = User::factory()->create(['role' => 'admin']);
     $this->actingAs($admin)->postJson('/session-audit/test-update')->assertUnprocessable();
 });
+
+test('fixture commit requires an admin and target database', function () {
+    $this->postJson('/session-audit/run-fixtures')->assertUnauthorized();
+    $user = User::factory()->create(['role' => 'user']);
+    $this->actingAs($user)->postJson('/session-audit/run-fixtures')->assertForbidden();
+    $admin = User::factory()->create(['role' => 'admin']);
+    $this->actingAs($admin)->postJson('/session-audit/run-fixtures')->assertUnprocessable();
+});

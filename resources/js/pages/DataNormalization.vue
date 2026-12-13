@@ -28,6 +28,7 @@ const audit = ref<AuditResult | null>(null);
 const busy = ref(false);
 const error = ref('');
 const testResult = ref<{ total: number; verified: number; skipped: number; unchanged: number; rolled_back: boolean; message: string } | null>(null);
+const fixtureResult = ref<{ ids: string[]; run_id: string; committed: boolean; message: string } | null>(null);
 const metrics = [
     ['total', 'Tổng phiên'],
     ['outside_window', 'Ngoài khung giờ'],
@@ -90,6 +91,31 @@ async function runUpdateTest() {
     }
 }
 
+async function runFixtures() {
+    if (busy.value) return;
+    if (!window.confirm('Tạo và COMMIT 4 phiên QA ngày 01/01/2000 trong cici_order.member_sessions? Không thay đổi các phiên hiện có.')) return;
+    busy.value = true;
+    error.value = '';
+    fixtureResult.value = null;
+    try {
+        const response = await fetch('/session-audit/run-fixtures', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: {
+                Accept: 'application/json',
+                'X-CSRF-TOKEN': document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content ?? '',
+            },
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.message ?? 'Chạy QA thất bại.');
+        fixtureResult.value = data;
+    } catch (cause) {
+        error.value = cause instanceof Error ? cause.message : 'Chạy QA thất bại.';
+    } finally {
+        busy.value = false;
+    }
+}
+
 const rows = computed(() => examples());
 const moved = computed(() => rows.value.filter((row) => row.status === 'Mô phỏng dịch chuyển').length);
 const skipped = computed(() => rows.value.filter((row) => row.after === null).length);
@@ -128,12 +154,25 @@ const skipped = computed(() => rows.value.filter((row) => row.after === null).le
                 <button type="button" :disabled="busy" class="rounded-md border px-4 py-2 disabled:opacity-50" @click="runUpdateTest()">
                     Kiểm thử UPDATE &amp; rollback
                 </button>
+                <button type="button" :disabled="busy" class="rounded-md bg-red-600 px-4 py-2 font-medium text-white disabled:opacity-50" @click="runFixtures()">
+                    Thực chạy QA (COMMIT)
+                </button>
             </form>
             <p v-if="error" role="alert" class="mt-3 text-sm text-red-500">{{ error }}</p>
             <div v-if="testResult" class="mt-4 rounded-lg border p-3 text-sm">
                 <p class="font-semibold">{{ testResult.message }}</p>
                 <p>Đã kiểm tra: {{ testResult.verified }} / {{ testResult.total }} phiên · Bỏ qua: {{ testResult.skipped }}</p>
                 <p>Phiên thử UPDATE không đổi giá trị: {{ testResult.unchanged }} · Rollback: {{ testResult.rolled_back ? 'Có' : 'Không' }}</p>
+            </div>
+            <div v-if="fixtureResult" class="mt-4 rounded-lg border p-3 text-sm">
+                <p class="font-semibold">{{ fixtureResult.message }}</p>
+                <p>COMMIT: {{ fixtureResult.committed ? 'Có' : 'Không' }} · Số phiên QA: {{ fixtureResult.ids.length }}</p>
+                <p class="mt-2">Mã đợt QA: <code>{{ fixtureResult.run_id }}</code></p>
+                <p class="mt-2 font-medium">Kiểm tra trong HeidiSQL:</p>
+                <pre class="mt-1 overflow-x-auto rounded bg-muted p-2">SELECT * FROM cici_order.member_sessions
+WHERE EndReason = 'qa_fixture'
+AND ClientInstanceId = '{{ fixtureResult.run_id }}';</pre>
+                <div v-for="id in fixtureResult.ids" :key="id" class="font-mono text-xs">{{ id }}</div>
             </div>
             <template v-if="audit">
                 <div class="mt-4 grid gap-3 sm:grid-cols-3">

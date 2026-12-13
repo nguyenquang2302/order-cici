@@ -41,3 +41,12 @@ chỉ trong APP_ENV=local hoặc testing. Không thêm bảng. Kiểm tra tối 
 đối chiếu thời lượng, số phút, số tiền, sau đó rollback. Thuật toán dịch
 khung giờ vẫn chạy trên dữ liệu giả lập riêng ở phần bên dưới. Không có chế
 độ ghi đè lịch sử hoạt động hoặc COMMIT kết quả dịch giờ.
+
+## Thực chạy QA (COMMIT)
+Nút tạo bốn phiên QA mới trong chính bảng member_sessions (không thêm bảng),
+kiểm tra UPDATE các mốc mẫu cố định và COMMIT nếu thời lượng và số tiền không đổi.
+Mỗi lần chạy có mã ClientInstanceId riêng, EndReason=qa_fixture, ngày mẫu 01/01/2000,
+không ghi nhận doanh thu. Các phiên hiện có không bị cập nhật. Chỉ dùng bản sao
+kiểm thử cici_order, không dùng cho báo cáo hoặc hồ sơ thực tế. Các phiên QA được
+loại khỏi thống kê kiểm tra của trang này. Có thể tìm từng đợt trong HeidiSQL bằng
+câu SELECT hiển thị sau khi chạy.

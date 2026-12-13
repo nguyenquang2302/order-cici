@@ -31,7 +31,9 @@ class SessionAuditController extends Controller
                 OR TIME(LastTimedPlayEndVn) NOT BETWEEN '08:00:00' AND '22:00:00')))";
 
         try {
-            $query = $connection->table('member_sessions');
+            $query = $connection->table('member_sessions')->where(function ($query) {
+                $query->whereNull('EndReason')->orWhere('EndReason', '<>', 'qa_fixture');
+            });
 
             if (! empty($filters['from'])) {
                 $query->where('StartedAtVn', '>=', $filters['from'].' 00:00:00');
