@@ -32,3 +32,14 @@ test('old business endpoints are removed', function () {
     $this->post('/api/mb/payment')->assertNotFound();
     $this->post('/send-telegram')->assertNotFound();
 });
+
+test('session audit is restricted to admins', function () {
+    $this->getJson('/session-audit')->assertUnauthorized();
+    $user = User::factory()->create(['role' => 'user']);
+    $this->actingAs($user)->getJson('/session-audit')->assertForbidden();
+});
+
+test('session audit rejects non-target databases', function () {
+    $admin = User::factory()->create(['role' => 'admin']);
+    $this->actingAs($admin)->getJson('/session-audit')->assertUnprocessable();
+});

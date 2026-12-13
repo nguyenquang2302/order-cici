@@ -1,8 +1,66 @@
 <script setup lang="ts">
 import { Head } from '@inertiajs/vue3';
 import { Database } from '@lucide/vue';
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import { examples } from '@/lib/sessionTimeExamples';
+
+type AuditRow = {
+    Id: string;
+    MachineId: string;
+    StartedAtVn: string;
+    EndedAtVn: string | null;
+    LastTimedPlayEndVn: string | null;
+    BilledMinutes: number | string;
+    ReportedPlayedSeconds: number | string;
+    TotalBilledVnd: number | string;
+    ActiveSlot: number | null;
+    duration_us: number | string | null;
+};
+type AuditResult = {
+    summary: Record<string, number | string>;
+    rows: AuditRow[];
+    page: number;
+    last_page: number;
+};
+const from = ref('');
+const to = ref('');
+const audit = ref<AuditResult | null>(null);
+const busy = ref(false);
+const error = ref('');
+const metrics = [
+    ['total', 'Tổng phiên'],
+    ['outside_window', 'Ngoài khung giờ'],
+    ['active', 'Chưa chốt'],
+    ['billed_minutes', 'Phút tính tiền'],
+    ['played_seconds', 'Giây sử dụng'],
+    ['billed_vnd', 'Tổng tiền tính (đ)'],
+    ['reversed_time', 'Kết thúc trước bắt đầu'],
+];
+const formatNumber = (value: number | string | undefined) =>
+    value === undefined ? '—' : new Intl.NumberFormat('vi-VN').format(Number(value));
+
+async function loadAudit(page = 1) {
+    if (busy.value) return;
+    busy.value = true;
+    error.value = '';
+    try {
+        const params = new URLSearchParams({ page: String(page) });
+        if (from.value) params.set('from', from.value);
+        if (to.value) params.set('to', to.value);
+        const response = await fetch('/session-audit?' + params.toString(), {
+            headers: { Accept: 'application/json' },
+            credentials: 'same-origin',
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.message ?? 'Không đọc được dữ liệu.');
+        audit.value = data as AuditResult;
+    } catch (cause) {
+        audit.value = null;
+        error.value = cause instanceof Error ? cause.message : 'Không đọc được dữ liệu.';
+    } finally {
+        busy.value = false;
+    }
+}
 
 const rows = computed(() => examples());
 const moved = computed(() => rows.value.filter((row) => row.status === 'Mô phỏng dịch chuyển').length);
@@ -21,6 +79,66 @@ const skipped = computed(() => rows.value.filter((row) => row.after === null).le
                 <p class="text-sm text-muted-foreground">Mô phỏng khung giờ phiên chơi</p>
             </div>
         </header>
+        <section class="rounded-xl border bg-card p-4">
+            <h2 class="font-semibold">Kiểm tra member_sessions · cici_order</h2>
+            <p class="mt-2 text-sm text-muted-foreground">
+                Đọc dữ liệu hiện có; không sửa giờ, số phút hoặc số tiền.
+                Bộ lọc theo ngày bắt đầu phiên (giờ Việt Nam).
+            </p>
+            <form class="mt-4 flex flex-wrap items-end gap-3" @submit.prevent="loadAudit()">
+                <label class="grid gap-1 text-sm">
+                    Từ ngày
+                    <input v-model="from" type="date" class="rounded-md border bg-background p-2" />
+                </label>
+                <label class="grid gap-1 text-sm">
+                    Đến ngày
+                    <input v-model="to" type="date" class="rounded-md border bg-background p-2" />
+                </label>
+                <button type="submit" :disabled="busy" class="rounded-md bg-primary px-4 py-2 text-primary-foreground disabled:opacity-50">
+                    {{ busy ? 'Đang đọc...' : 'Kiểm tra dữ liệu' }}
+                </button>
+            </form>
+            <p v-if="error" role="alert" class="mt-3 text-sm text-red-500">{{ error }}</p>
+            <template v-if="audit">
+                <div class="mt-4 grid gap-3 sm:grid-cols-3">
+                    <div v-for="[key, label] in metrics" :key="key" class="rounded-lg border p-3">
+                        <p class="text-sm text-muted-foreground">{{ label }}</p>
+                        <p class="text-xl font-semibold">{{ formatNumber(audit.summary[key]) }}</p>
+                    </div>
+                </div>
+                <h3 class="mt-5 font-semibold">Phiên ngoài khung 08:00–22:00</h3>
+                <div class="mt-2 overflow-x-auto">
+                    <table class="w-full text-left text-sm">
+                        <thead class="bg-muted">
+                            <tr>
+                                <th class="p-2">Mã phiên / máy</th>
+                                <th class="p-2">Bắt đầu / kết thúc / mốc cuối</th>
+                                <th class="p-2">Thời lượng thực (µs)</th>
+                                <th class="p-2">Giây báo cáo / phút tính</th>
+                                <th class="p-2">Tiền (đ)</th>
+                                <th class="p-2">Trạng thái</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr v-for="row in audit.rows" :key="row.Id" class="border-t align-top">
+                                <td class="p-2 font-mono text-xs">{{ row.Id }}<br />{{ row.MachineId }}</td>
+                                <td class="p-2 whitespace-nowrap">{{ row.StartedAtVn }}<br />{{ row.EndedAtVn ?? '—' }}<br />{{ row.LastTimedPlayEndVn ?? '—' }}</td>
+                                <td class="p-2">{{ row.duration_us ?? '—' }}</td>
+                                <td class="p-2">{{ row.ReportedPlayedSeconds }} / {{ row.BilledMinutes }}</td>
+                                <td class="p-2">{{ formatNumber(row.TotalBilledVnd) }}</td>
+                                <td class="p-2">{{ row.ActiveSlot !== null ? 'Chưa chốt' : 'Đã kết thúc' }}</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                    <p v-if="!audit.rows.length" class="p-3 text-sm text-muted-foreground">Không có phiên ngoài khung trong trang này.</p>
+                </div>
+                <div class="mt-3 flex items-center justify-end gap-3 text-sm">
+                    <button type="button" class="rounded border px-3 py-1 disabled:opacity-50" :disabled="busy || audit.page <= 1" @click="loadAudit(audit.page - 1)">Trước</button>
+                    Trang {{ audit.page }} / {{ audit.last_page }}
+                    <button type="button" class="rounded border px-3 py-1 disabled:opacity-50" :disabled="busy || audit.page >= audit.last_page" @click="loadAudit(audit.page + 1)">Sau</button>
+                </div>
+            </template>
+        </section>
         <section class="rounded-xl border bg-card p-4">
             <h2 class="font-semibold">Dữ liệu giả lập · 08:00–22:00</h2>
             <p class="mt-2 text-sm text-muted-foreground">
