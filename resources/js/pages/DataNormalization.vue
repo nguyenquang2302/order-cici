@@ -27,6 +27,7 @@ const to = ref('');
 const audit = ref<AuditResult | null>(null);
 const busy = ref(false);
 const error = ref('');
+const testResult = ref<{ total: number; verified: number; skipped: number; unchanged: number; rolled_back: boolean; message: string } | null>(null);
 const metrics = [
     ['total', 'Tổng phiên'],
     ['outside_window', 'Ngoài khung giờ'],
@@ -57,6 +58,33 @@ async function loadAudit(page = 1) {
     } catch (cause) {
         audit.value = null;
         error.value = cause instanceof Error ? cause.message : 'Không đọc được dữ liệu.';
+    } finally {
+        busy.value = false;
+    }
+}
+
+async function runUpdateTest() {
+    if (busy.value) return;
+    if (!window.confirm('Chạy kiểm thử UPDATE giữ nguyên giá trị và rollback?')) return;
+    busy.value = true;
+    error.value = '';
+    testResult.value = null;
+    try {
+        const response = await fetch('/session-audit/test-update', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: {
+                Accept: 'application/json',
+                'Content-Type': 'application/json',
+                'X-CSRF-TOKEN': document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content ?? '',
+            },
+            body: JSON.stringify({ from: from.value || null, to: to.value || null }),
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.message ?? 'Kiểm thử thất bại.');
+        testResult.value = data;
+    } catch (cause) {
+        error.value = cause instanceof Error ? cause.message : 'Kiểm thử thất bại.';
     } finally {
         busy.value = false;
     }
@@ -95,10 +123,18 @@ const skipped = computed(() => rows.value.filter((row) => row.after === null).le
                     <input v-model="to" type="date" class="rounded-md border bg-background p-2" />
                 </label>
                 <button type="submit" :disabled="busy" class="rounded-md bg-primary px-4 py-2 text-primary-foreground disabled:opacity-50">
-                    {{ busy ? 'Đang đọc...' : 'Kiểm tra dữ liệu' }}
+                    {{ busy ? 'Đang xử lý...' : 'Kiểm tra dữ liệu' }}
+                </button>
+                <button type="button" :disabled="busy" class="rounded-md border px-4 py-2 disabled:opacity-50" @click="runUpdateTest()">
+                    Kiểm thử UPDATE &amp; rollback
                 </button>
             </form>
             <p v-if="error" role="alert" class="mt-3 text-sm text-red-500">{{ error }}</p>
+            <div v-if="testResult" class="mt-4 rounded-lg border p-3 text-sm">
+                <p class="font-semibold">{{ testResult.message }}</p>
+                <p>Đã kiểm tra: {{ testResult.verified }} / {{ testResult.total }} phiên · Bỏ qua: {{ testResult.skipped }}</p>
+                <p>Phiên thử UPDATE không đổi giá trị: {{ testResult.unchanged }} · Rollback: {{ testResult.rolled_back ? 'Có' : 'Không' }}</p>
+            </div>
             <template v-if="audit">
                 <div class="mt-4 grid gap-3 sm:grid-cols-3">
                     <div v-for="[key, label] in metrics" :key="key" class="rounded-lg border p-3">

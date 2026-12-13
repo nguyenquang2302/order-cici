@@ -32,3 +32,12 @@ Nếu ứng dụng Admin đã dùng MySQL cici_order chứa member_sessions, b�
 Có thể bỏ trống ngày để đọc toàn bộ phạm vi. Kết quả chỉ đọc, phân trang 50 phiên
 ngoài khung; thống kê tổng phút, giây, tiền và phiên chưa chốt. Không sửa lịch sử thật.
 Không chạy migration để thêm bảng member_sessions.
+
+## Kiểm thử UPDATE không thay đổi lịch sử
+
+Nút Kiểm thử UPDATE & rollback dùng bảng InnoDB member_sessions sẵn có,
+chỉ trong APP_ENV=local hoặc testing. Không thêm bảng. Kiểm tra tối đa
+10.000 phiên/lần và thử UPDATE giữ nguyên các giá trị trên một phiên đã chốt,
+đối chiếu thời lượng, số phút, số tiền, sau đó rollback. Thuật toán dịch
+khung giờ vẫn chạy trên dữ liệu giả lập riêng ở phần bên dưới. Không có chế
+độ ghi đè lịch sử hoạt động hoặc COMMIT kết quả dịch giờ.

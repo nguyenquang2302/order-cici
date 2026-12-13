@@ -43,3 +43,14 @@ test('session audit rejects non-target databases', function () {
     $admin = User::factory()->create(['role' => 'admin']);
     $this->actingAs($admin)->getJson('/session-audit')->assertUnprocessable();
 });
+
+test('update test requires an admin', function () {
+    $this->postJson('/session-audit/test-update')->assertUnauthorized();
+    $user = User::factory()->create(['role' => 'user']);
+    $this->actingAs($user)->postJson('/session-audit/test-update')->assertForbidden();
+});
+
+test('update test rejects non-target databases', function () {
+    $admin = User::factory()->create(['role' => 'admin']);
+    $this->actingAs($admin)->postJson('/session-audit/test-update')->assertUnprocessable();
+});
